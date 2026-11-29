@@ -692,6 +692,120 @@ do
 			end
 		end)
 	end)
+-- =============================================================================
+-- COMBAT MODULE: AIM ASSIST (TEAM CHECK, WALL CHECK, FOV, STRENGTH & SMOOTHNESS)
+-- =============================================================================
+do
+	local P_Combat = Panel.AddTab("Combat")
+	local aimConn = nil
+
+	-- Center-Screen FOV Circle
+	local fovRing = Panel.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
+		Size = UDim2.new(0, 240, 0, 240),
+		BackgroundTransparency = 1,
+		Visible = false,
+		ZIndex = 2
+	}, Gui, UDim.new(1, 0), C.Acc)
+	local ringStroke = fovRing:FindFirstChildOfClass("UIStroke")
+	if ringStroke then ringStroke.Transparency = 0.65; ringStroke.Thickness = 1.5 end
+
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+	local function IsTargetVisible(targetChar, targetPart)
+		local myChar = LP.Character
+		if not myChar then return false end
+		rayParams.FilterDescendantsInstances = { myChar, targetChar }
+		local origin = Cam.CFrame.Position
+		local dir = targetPart.Position - origin
+		return workspace:Raycast(origin, dir, rayParams) == nil
+	end
+
+	local function GetClosestTarget(fovRadius)
+		local bestPart, bestDist = nil, fovRadius
+		local screenCenter = Cam.ViewportSize * 0.5
+		local teamCheck = Panel.State["TeamCheck"] == true
+		local wallCheck = Panel.State["WallCheck"] == true
+
+		for _, model in ipairs(workspace:GetDescendants()) do
+			if model:IsA("Model") and model ~= LP.Character then
+				local hum = model:FindFirstChildOfClass("Humanoid")
+				local aimPart = model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso") or model:FindFirstChild("Head")
+				if hum and hum.Health > 0 and aimPart then
+					local plr = Players:GetPlayerFromCharacter(model)
+					local isTeammate = teamCheck and plr and LP.Team and (plr.Team == LP.Team)
+					if not isTeammate then
+						local screenPos, onScreen = Cam:WorldToViewportPoint(aimPart.Position)
+						if onScreen then
+							local dist = (Vector2.new(screenPos.X, screenPos.Y) - screenCenter).Magnitude
+							if dist < bestDist and (not wallCheck or IsTargetVisible(model, aimPart)) then
+								bestDist = dist
+								bestPart = aimPart
+							end
+						end
+					end
+				end
+			end
+		end
+		return bestPart
+	end
+
+	-- 1. Main Aim Assist Toggle
+	Panel.AddToggle(P_Combat, "AimAssist", "Aim Assist", "Pulls aim toward targets inside the FOV circle", function(on)
+		fovRing.Visible = on and (Panel.State["ShowFov"] == true)
+		if on then
+			if aimConn then return end
+			aimConn = RunService.RenderStepped:Connect(function(dt)
+				local fov = Panel.State["AimFov"] or 120
+				fovRing.Size = UDim2.new(0, fov * 2, 0, fov * 2)
+				fovRing.Visible = Panel.State["ShowFov"] == true
+
+				local myHum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+				local isAiming = UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) or (myHum and myHum.MoveDirection.Magnitude > 0)
+				if not isAiming then return end
+
+				local target = GetClosestTarget(fov)
+				if target then
+					local strength = math.clamp((Panel.State["AimStrength"] or 60) / 100, 0.05, 1)
+					local smoothness = math.max(1, Panel.State["AimSmoothness"] or 6)
+
+					local targetLook = CFrame.lookAt(Cam.CFrame.Position, target.Position)
+					local weightedGoal = Cam.CFrame:Lerp(targetLook, strength)
+					local alpha = 1 - math.pow(0.5, (dt * 60) / smoothness)
+					Cam.CFrame = Cam.CFrame:Lerp(weightedGoal, alpha)
+				end
+			end)
+		elseif aimConn then
+			aimConn:Disconnect(); aimConn = nil
+		end
+	end)
+
+	-- 2. Team Check Toggle
+	Panel.AddToggle(P_Combat, "TeamCheck", "Team Check", "Ignores teammates during team battle modes", nil)
+
+	-- 3. Wall Check Toggle
+	Panel.AddToggle(P_Combat, "WallCheck", "Wall Check", "Only targets enemies in direct line of sight", nil)
+
+	-- 4. Show FOV Circle Toggle
+	Panel.AddToggle(P_Combat, "ShowFov", "Show FOV Circle", "Displays the targeting radius ring on screen", function(on)
+		fovRing.Visible = on and (Panel.State["AimAssist"] == true)
+	end)
+
+	-- 5. FOV Radius, Strength & Smoothness Sliders
+	Panel.AddSlider(P_Combat, "AimFov", "FOV Circle Size", 40, 260, 120, function(val)
+		fovRing.Size = UDim2.new(0, val * 2, 0, val * 2)
+	end, true)
+
+	Panel.AddSlider(P_Combat, "AimStrength", "Assist Strength (%)", 10, 100, 60, nil, true)
+	Panel.AddSlider(P_Combat, "AimSmoothness", "Smoothness", 1, 20, 6, nil, true)
+
+	Panel.OnUnload(function()
+		if aimConn then aimConn:Disconnect(); aimConn = nil end
+		if fovRing then fovRing:Destroy() end
+	end)
+end
 
 
 	Panel.OnUnload(function()
