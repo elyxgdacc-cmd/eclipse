@@ -479,7 +479,7 @@ Enter()
 task.delay(0.35, function() PlaySound(4590657391, 0.5); Notify("Modern Panel", autoLoaded and ("Loaded successfully! (Auto: " .. autoLoaded .. ")") or "Loaded successfully!", 3) end)
 
 -- =============================================================================
--- PRO HACKER MODULE: INFINITE JUMP, FLY & TP FORWARD
+-- PRO HACKER MODULE: INFINITE JUMP, MOBILE/PC SHIFTLOCK FLY & TP FORWARD
 -- =============================================================================
 do
 	local P_Pro = Panel.AddTab("Pro")
@@ -498,17 +498,23 @@ do
 		end
 	end)
 
-	-- 2. Fly + Speed Slider
+	-- 2. Mobile & PC Camera-Locked 3D Fly
 	local flyBV, flyBG
 	local function StopFly()
 		if proConns.Fly then proConns.Fly:Disconnect(); proConns.Fly = nil end
 		if flyBV then flyBV:Destroy(); flyBV = nil end
 		if flyBG then flyBG:Destroy(); flyBG = nil end
-		local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
-		if hum then hum.PlatformStand = false end
+		UIS.MouseBehavior = Enum.MouseBehavior.Default
+		local char = LP.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.PlatformStand = false
+			hum.AutoRotate = true
+			hum.CameraOffset = Vector3.zero
+		end
 	end
 
-	Panel.AddToggle(P_Pro, "Fly", "Fly", "3D flight using WASD, Space (Up) & LeftShift (Down)", function(on)
+	Panel.AddToggle(P_Pro, "Fly", "Fly", "Camera-locked 3D flight (works with mobile thumbstick & WASD)", function(on)
 		if on then
 			if proConns.Fly then return end
 			proConns.Fly = RunService.RenderStepped:Connect(function()
@@ -531,18 +537,31 @@ do
 					flyBG.Parent = root
 				end
 
+				-- Shift-Lock behavior for PC & Mobile
 				hum.PlatformStand = true
+				hum.AutoRotate = false
+				hum.CameraOffset = Vector3.new(1.75, 0, 0)
+				if UIS.MouseEnabled and not UIS.TouchEnabled then
+					UIS.MouseBehavior = Enum.MouseBehavior.LockCenter
+				end
+
 				local cf = Cam.CFrame
-				local move = Vector3.zero
-				if UIS:IsKeyDown(Enum.KeyCode.W) then move += cf.LookVector end
-				if UIS:IsKeyDown(Enum.KeyCode.S) then move -= cf.LookVector end
-				if UIS:IsKeyDown(Enum.KeyCode.D) then move += cf.RightVector end
-				if UIS:IsKeyDown(Enum.KeyCode.A) then move -= cf.RightVector end
+				local flatLook = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+				flatLook = flatLook.Magnitude > 0.001 and flatLook.Unit or Vector3.new(0, 0, -1)
+				local flatRight = Vector3.new(cf.RightVector.X, 0, cf.RightVector.Z)
+				flatRight = flatRight.Magnitude > 0.001 and flatRight.Unit or Vector3.new(1, 0, 0)
+
+				-- Convert Humanoid.MoveDirection (PC WASD + Mobile Thumbstick) into full 3D camera direction
+				local moveDir = hum.MoveDirection
+				local forwardAmt = moveDir:Dot(flatLook)
+				local rightAmt = moveDir:Dot(flatRight)
+				local move = (cf.LookVector * forwardAmt) + (cf.RightVector * rightAmt)
+
 				if UIS:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.yAxis end
 				if UIS:IsKeyDown(Enum.KeyCode.LeftShift) then move -= Vector3.yAxis end
 
 				local spd = Panel.State["FlySpeed"] or 60
-				flyBV.Velocity = move.Magnitude > 0 and (move.Unit * spd) or Vector3.zero
+				flyBV.Velocity = move.Magnitude > 0.05 and (move.Unit * spd) or Vector3.zero
 				flyBG.CFrame = cf
 			end)
 		else
@@ -601,7 +620,6 @@ do
 		end
 	end)
 
-	-- Register automatic cleanup when Unload UI is clicked
 	Panel.OnUnload(function()
 		for _, c in pairs(proConns) do c:Disconnect() end
 		StopFly()
