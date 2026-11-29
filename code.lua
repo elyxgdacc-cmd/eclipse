@@ -477,3 +477,132 @@ OnUnload = function(fn) table.insert(App.ExtraCleanup, fn) end
 local autoLoaded = App.SaveData.AutoLoad and ApplyConfig(App.SaveData.AutoLoad) and App.SaveData.AutoLoad or nil
 Enter()
 task.delay(0.35, function() PlaySound(4590657391, 0.5); Notify("Modern Panel", autoLoaded and ("Loaded successfully! (Auto: " .. autoLoaded .. ")") or "Loaded successfully!", 3) end)
+-- =============================================================================
+-- PRO HACKER MODULE: INFINITE JUMP, FLY & TP FORWARD
+-- =============================================================================
+do
+	local P_Pro = Panel.AddTab("Pro")
+	local proConns = {}
+
+	-- 1. Infinite Jump
+	Panel.AddToggle(P_Pro, "InfJump", "Infinite Jump", "Jump repeatedly in mid-air without touching the ground", function(on)
+		if on then
+			if proConns.InfJump then return end
+			proConns.InfJump = UIS.JumpRequest:Connect(function()
+				local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+				if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+			end)
+		elseif proConns.InfJump then
+			proConns.InfJump:Disconnect(); proConns.InfJump = nil
+		end
+	end)
+
+	-- 2. Fly + Speed Slider
+	local flyBV, flyBG
+	local function StopFly()
+		if proConns.Fly then proConns.Fly:Disconnect(); proConns.Fly = nil end
+		if flyBV then flyBV:Destroy(); flyBV = nil end
+		if flyBG then flyBG:Destroy(); flyBG = nil end
+		local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+		if hum then hum.PlatformStand = false end
+	end
+
+	Panel.AddToggle(P_Pro, "Fly", "Fly", "3D flight using WASD, Space (Up) & LeftShift (Down)", function(on)
+		if on then
+			if proConns.Fly then return end
+			proConns.Fly = RunService.RenderStepped:Connect(function()
+				local char = LP.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				if not root or not hum then return end
+
+				if not flyBV or flyBV.Parent ~= root then
+					if flyBV then flyBV:Destroy() end
+					flyBV = Instance.new("BodyVelocity")
+					flyBV.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+					flyBV.Parent = root
+				end
+				if not flyBG or flyBG.Parent ~= root then
+					if flyBG then flyBG:Destroy() end
+					flyBG = Instance.new("BodyGyro")
+					flyBG.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
+					flyBG.P = 9e4
+					flyBG.Parent = root
+				end
+
+				hum.PlatformStand = true
+				local cf = Cam.CFrame
+				local move = Vector3.zero
+				if UIS:IsKeyDown(Enum.KeyCode.W) then move += cf.LookVector end
+				if UIS:IsKeyDown(Enum.KeyCode.S) then move -= cf.LookVector end
+				if UIS:IsKeyDown(Enum.KeyCode.D) then move += cf.RightVector end
+				if UIS:IsKeyDown(Enum.KeyCode.A) then move -= cf.RightVector end
+				if UIS:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.yAxis end
+				if UIS:IsKeyDown(Enum.KeyCode.LeftShift) then move -= Vector3.yAxis end
+
+				local spd = Panel.State["FlySpeed"] or 60
+				flyBV.Velocity = move.Magnitude > 0 and (move.Unit * spd) or Vector3.zero
+				flyBG.CFrame = cf
+			end)
+		else
+			StopFly()
+		end
+	end)
+
+	Panel.AddSlider(P_Pro, "FlySpeed", "Fly Speed", 20, 250, 60, nil, true)
+
+	-- 3. TP Forward Button + Distance TextBox Dropdown
+	local tpDistance = 30
+	local tpBtn = Panel.New("TextButton", {
+		Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = C.Btn, Text = "", AutoButtonColor = false
+	}, P_Pro, 9, C.Acc)
+	local tpTitle = Panel.New("TextLabel", {
+		Size = UDim2.new(1, -24, 0, 18), Position = UDim2.new(0, 12, 0, 5), BackgroundTransparency = 1,
+		Text = "TP Forward", TextColor3 = C.Acc, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left
+	}, tpBtn)
+	local tpSub = Panel.New("TextLabel", {
+		Size = UDim2.new(1, -24, 0, 14), Position = UDim2.new(0, 12, 0, 23), BackgroundTransparency = 1,
+		Text = "Teleports 30 studs forward in your facing direction", TextColor3 = C.Mut, Font = Enum.Font.Gotham, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left
+	}, tpBtn)
+
+	tpBtn.MouseEnter:Connect(function() Panel.Tween(tpBtn, TI.H, { BackgroundColor3 = C.Acc }); Panel.Tween(tpTitle, TI.H, { TextColor3 = C.Drk }); Panel.Tween(tpSub, TI.H, { TextColor3 = C.Drk }) end)
+	tpBtn.MouseLeave:Connect(function() Panel.Tween(tpBtn, TI.H, { BackgroundColor3 = C.Btn }); Panel.Tween(tpTitle, TI.H, { TextColor3 = C.Acc }); Panel.Tween(tpSub, TI.H, { TextColor3 = C.Mut }) end)
+
+	tpBtn.MouseButton1Click:Connect(function()
+		local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			root.CFrame = root.CFrame + (root.CFrame.LookVector * tpDistance)
+			Panel.Sound(4590657391, 0.35)
+		end
+	end)
+
+	-- TP Distance Dropdown with TextBox
+	local tpDrop = Panel.AddDropdown(P_Pro, "TP Settings", "Customize forward teleport distance (studs)")
+	local distCard = Panel.New("Frame", { Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = C.Btn }, tpDrop, 7)
+	Panel.New("TextLabel", {
+		Size = UDim2.new(0.55, 0, 1, 0), Position = UDim2.new(0, 10, 0, 0), BackgroundTransparency = 1,
+		Text = "TP Distance (Studs)", TextColor3 = C.Txt, Font = Enum.Font.GothamMedium, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left
+	}, distCard)
+	local distBox = Panel.New("TextBox", {
+		Size = UDim2.new(0.45, -16, 0, 24), Position = UDim2.new(0.55, 8, 0.5, -12), BackgroundColor3 = C.Side,
+		Text = tostring(tpDistance), PlaceholderText = "e.g. 30", TextColor3 = C.Acc, PlaceholderColor3 = C.Mut,
+		Font = Enum.Font.GothamBold, TextSize = 11, ClearTextOnFocus = false
+	}, distCard, 6)
+
+	distBox.FocusLost:Connect(function()
+		local num = tonumber(distBox.Text)
+		if num then
+			tpDistance = math.clamp(num, 1, 1000)
+			distBox.Text = tostring(tpDistance)
+			tpSub.Text = "Teleports " .. tpDistance .. " studs forward in your facing direction"
+		else
+			distBox.Text = tostring(tpDistance)
+		end
+	end)
+
+	-- Register automatic cleanup when Unload UI is clicked
+	Panel.OnUnload(function()
+		for _, c in pairs(proConns) do c:Disconnect() end
+		StopFly()
+	end)
+end
