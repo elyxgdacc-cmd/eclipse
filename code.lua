@@ -692,14 +692,14 @@ do
 			end
 		end)
 	end)
+
 -- =============================================================================
--- COMBAT MODULE: AIM ASSIST (TEAM CHECK, WALL CHECK, FOV, STRENGTH & SMOOTHNESS)
+-- COMBAT MODULE: RESPONSIVE AIM ASSIST (WORKS STANDING STILL, MOVING & MOBILE)
 -- =============================================================================
 do
 	local P_Combat = Panel.AddTab("Combat")
 	local aimConn = nil
 
-	-- Center-Screen FOV Circle
 	local fovRing = Panel.New("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 0, 0.5, 0),
@@ -732,15 +732,15 @@ do
 		for _, model in ipairs(workspace:GetDescendants()) do
 			if model:IsA("Model") and model ~= LP.Character then
 				local hum = model:FindFirstChildOfClass("Humanoid")
-				local aimPart = model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso") or model:FindFirstChild("Head")
+				local aimPart = model:FindFirstChild("Head") or model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso")
 				if hum and hum.Health > 0 and aimPart then
 					local plr = Players:GetPlayerFromCharacter(model)
 					local isTeammate = teamCheck and plr and LP.Team and (plr.Team == LP.Team)
 					if not isTeammate then
-						local screenPos, onScreen = Cam:WorldToViewportPoint(aimPart.Position)
-						if onScreen then
+						local screenPos = Cam:WorldToViewportPoint(aimPart.Position)
+						if screenPos.Z > 0 then
 							local dist = (Vector2.new(screenPos.X, screenPos.Y) - screenCenter).Magnitude
-							if dist < bestDist and (not wallCheck or IsTargetVisible(model, aimPart)) then
+							if dist <= bestDist and (not wallCheck or IsTargetVisible(model, aimPart)) then
 								bestDist = dist
 								bestPart = aimPart
 							end
@@ -752,8 +752,7 @@ do
 		return bestPart
 	end
 
-	-- 1. Main Aim Assist Toggle
-	Panel.AddToggle(P_Combat, "AimAssist", "Aim Assist", "Pulls aim toward targets inside the FOV circle", function(on)
+	Panel.AddToggle(P_Combat, "AimAssist", "Aim Assist", "Continuously assists aim on targets inside the FOV ring", function(on)
 		fovRing.Visible = on and (Panel.State["ShowFov"] == true)
 		if on then
 			if aimConn then return end
@@ -762,14 +761,10 @@ do
 				fovRing.Size = UDim2.new(0, fov * 2, 0, fov * 2)
 				fovRing.Visible = Panel.State["ShowFov"] == true
 
-				local myHum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
-				local isAiming = UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) or (myHum and myHum.MoveDirection.Magnitude > 0)
-				if not isAiming then return end
-
 				local target = GetClosestTarget(fov)
 				if target then
-					local strength = math.clamp((Panel.State["AimStrength"] or 60) / 100, 0.05, 1)
-					local smoothness = math.max(1, Panel.State["AimSmoothness"] or 6)
+					local strength = math.clamp((Panel.State["AimStrength"] or 75) / 100, 0.05, 1)
+					local smoothness = math.max(1, Panel.State["AimSmoothness"] or 4)
 
 					local targetLook = CFrame.lookAt(Cam.CFrame.Position, target.Position)
 					local weightedGoal = Cam.CFrame:Lerp(targetLook, strength)
@@ -782,93 +777,87 @@ do
 		end
 	end)
 
-	-- 2. Team Check Toggle
 	Panel.AddToggle(P_Combat, "TeamCheck", "Team Check", "Ignores teammates during team battle modes", nil)
-
-	-- 3. Wall Check Toggle
 	Panel.AddToggle(P_Combat, "WallCheck", "Wall Check", "Only targets enemies in direct line of sight", nil)
 
-	-- 4. Show FOV Circle Toggle
 	Panel.AddToggle(P_Combat, "ShowFov", "Show FOV Circle", "Displays the targeting radius ring on screen", function(on)
 		fovRing.Visible = on and (Panel.State["AimAssist"] == true)
 	end)
 
-	-- 5. FOV Radius, Strength & Smoothness Sliders
-	Panel.AddSlider(P_Combat, "AimFov", "FOV Circle Size", 40, 260, 120, function(val)
+	Panel.AddSlider(P_Combat, "AimFov", "FOV Circle Size", 40, 300, 130, function(val)
 		fovRing.Size = UDim2.new(0, val * 2, 0, val * 2)
 	end, true)
 
-	Panel.AddSlider(P_Combat, "AimStrength", "Assist Strength (%)", 10, 100, 60, nil, true)
-	Panel.AddSlider(P_Combat, "AimSmoothness", "Smoothness", 1, 20, 6, nil, true)
+	Panel.AddSlider(P_Combat, "AimStrength", "Assist Strength (%)", 10, 100, 75, nil, true)
+	Panel.AddSlider(P_Combat, "AimSmoothness", "Smoothness", 1, 20, 4, nil, true)
 
 	Panel.OnUnload(function()
 		if aimConn then aimConn:Disconnect(); aimConn = nil end
 		if fovRing then fovRing:Destroy() end
 	end)
 end
-
 -- =============================================================================
--- MOVEMENT ADD-ON: VELOCITY ASSIST (BARRIER PUSH-THROUGH)
+-- MOVEMENT ADD-ON: VELOCITY ASSIST (CFRAME PHASE STEP THROUGH BARRIERS)
 -- =============================================================================
 do
 	local P_MoveTarget = Panel.Pages.Movement
-	local velConn, velAtt, linearVel = nil, nil, nil
+	local velConn = nil
 
 	local function CleanupVelAssist()
 		if velConn then velConn:Disconnect(); velConn = nil end
-		if linearVel then linearVel:Destroy(); linearVel = nil end
-		if velAtt then velAtt:Destroy(); velAtt = nil end
 	end
 
 	Panel.AddSection(P_MoveTarget, "Barrier Bypass")
 
-	Panel.AddToggle(P_MoveTarget, "VelAssist", "Velocity Assist", "Applies forward linear velocity to push through thick barriers", function(on)
+	Panel.AddToggle(P_MoveTarget, "VelAssist", "Velocity Assist", "Phases smoothly through thick barriers while moving", function(on)
 		if on then
 			if velConn then return end
-			velConn = RunService.Heartbeat:Connect(function()
+			velConn = RunService.Heartbeat:Connect(function(dt)
 				local char = LP.Character
 				local root = char and char:FindFirstChild("HumanoidRootPart")
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
 				if not root or not hum then return end
 
-				if not velAtt or velAtt.Parent ~= root then
-					if velAtt then velAtt:Destroy() end
-					velAtt = Instance.new("Attachment")
-					velAtt.Name = "VelAssistAttachment"
-					velAtt.Parent = root
-				end
-
-				if not linearVel or linearVel.Parent ~= root then
-					if linearVel then linearVel:Destroy() end
-					linearVel = Instance.new("LinearVelocity")
-					linearVel.Name = "VelAssistConstraint"
-					linearVel.Attachment0 = velAtt
-					linearVel.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
-					linearVel.PrimaryTangentAxis = Vector3.new(1, 0, 0)
-					linearVel.SecondaryTangentAxis = Vector3.new(0, 0, 1)
-					linearVel.MaxForce = 1e6
-					linearVel.Parent = root
+				-- Keep all character parts non-collidable while active
+				for _, part in ipairs(char:GetDescendants()) do
+					if part:IsA("BasePart") and part.CanCollide then
+						part.CanCollide = false
+					end
 				end
 
 				local dir = hum.MoveDirection
-				local pushSpeed = Panel.State["VelPower"] or 45
+				local pushSpeed = Panel.State["VelPower"] or 35
 				if dir.Magnitude > 0.05 then
-					linearVel.Enabled = true
-					linearVel.PlaneVelocity = Vector2.new(dir.X * pushSpeed, dir.Z * pushSpeed)
-				else
-					linearVel.Enabled = false
-					linearVel.PlaneVelocity = Vector2.zero
+					-- Direct CFrame step bypasses physics collision pushback from thick barriers
+					local step = Vector3.new(dir.X, 0, dir.Z).Unit * (pushSpeed * dt)
+					root.CFrame = root.CFrame + step
+					root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
+				end
+
+				-- Void fall protection
+				if root.Position.Y < -10 then
+					root.AssemblyLinearVelocity = Vector3.zero
+					root.CFrame = CFrame.new(root.Position.X, 15, root.Position.Z)
 				end
 			end)
 		else
 			CleanupVelAssist()
+			local char = LP.Character
+			if char then
+				for _, part in ipairs(char:GetDescendants()) do
+					if part:IsA("BasePart") and (part.Name == "Torso" or part.Name == "UpperTorso" or part.Name == "LowerTorso" or part.Name == "Head") then
+						part.CanCollide = true
+					end
+				end
+			end
 		end
 	end)
 
-	Panel.AddSlider(P_MoveTarget, "VelPower", "Push Velocity", 20, 150, 45, nil, true)
+	Panel.AddSlider(P_MoveTarget, "VelPower", "Phase Speed", 10, 120, 35, nil, true)
 
 	Panel.OnUnload(CleanupVelAssist)
 end
+
 
 	Panel.OnUnload(function()
 		for _, c in pairs(proConns) do c:Disconnect() end
