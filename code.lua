@@ -857,6 +857,163 @@ do
 
 	Panel.OnUnload(CleanupVelAssist)
 end
+-- =============================================================================
+-- GENERAL TAB ADD-ON: SCRIPT INSPECTOR & CONSOLE LOGGER
+-- =============================================================================
+do
+	local P_Gen = Panel.Pages.General
+
+	Panel.AddSection(P_Gen, "Script Inspector & Console")
+
+	local logCard = Panel.New("Frame", { Size = UDim2.new(1, 0, 0, 176), BackgroundColor3 = C.Side }, P_Gen, 9, C.Brd)
+
+	local urlOrCodeBox = Panel.New("TextBox", {
+		Size = UDim2.new(1, -16, 0, 32), Position = UDim2.new(0, 8, 0, 8),
+		BackgroundColor3 = C.Btn, Text = "", PlaceholderText = "Paste script or https:// URL to inspect & run...",
+		TextColor3 = C.Txt, PlaceholderColor3 = C.Mut, Font = Enum.Font.Code, TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ClipsDescendants = true
+	}, logCard, 7)
+	Panel.New("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, urlOrCodeBox)
+
+	local inspectBtn = Panel.New("TextButton", {
+		Size = UDim2.new(0.68, -10, 0, 26), Position = UDim2.new(0, 8, 0, 46),
+		BackgroundColor3 = C.Acc, Text = "INSPECT & RUN", TextColor3 = C.Drk,
+		Font = Enum.Font.GothamBold, TextSize = 11, AutoButtonColor = false
+	}, logCard, 7)
+
+	local clearLogBtn = Panel.New("TextButton", {
+		Size = UDim2.new(0.32, -10, 0, 26), Position = UDim2.new(0.68, 2, 0, 46),
+		BackgroundColor3 = C.Btn, Text = "CLEAR LOG", TextColor3 = C.Mut,
+		Font = Enum.Font.GothamBold, TextSize = 11, AutoButtonColor = false
+	}, logCard, 7)
+
+	-- Scrollable, copyable console output box (TextEditable = false lets you select & copy text)
+	local consoleScroll = Panel.New("ScrollingFrame", {
+		Size = UDim2.new(1, -16, 0, 90), Position = UDim2.new(0, 8, 0, 78),
+		BackgroundColor3 = C.Main, BorderSizePixel = 0, ScrollBarThickness = 3,
+		ScrollBarImageColor3 = C.Brd, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.XY
+	}, logCard, 7, C.Brd)
+
+	local consoleOut = Panel.New("TextBox", {
+		Size = UDim2.new(1, 0, 0, 90), AutomaticSize = Enum.AutomaticSize.XY,
+		BackgroundTransparency = 1, Text = "-- Console output & fetched source will appear here...",
+		TextColor3 = C.Suc, Font = Enum.Font.Code, TextSize = 10,
+		TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+		MultiLine = true, TextEditable = false, ClearTextOnFocus = false
+	}, consoleScroll)
+	Panel.New("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }, consoleOut)
+
+	local logs = {}
+	local function AppendLog(header, body)
+		local entry = string.format("[%s] %s\n%s", os.date("%H:%M:%S"), header, tostring(body))
+		table.insert(logs, entry)
+		consoleOut.Text = table.concat(logs, "\n" .. string.rep("-", 36) .. "\n")
+		print("[ScriptInspector] " .. header .. ":\n" .. tostring(body))
+	end
+
+	inspectBtn.MouseEnter:Connect(function() Panel.Tween(inspectBtn, TI.H, { BackgroundColor3 = C.Wht }) end)
+	inspectBtn.MouseLeave:Connect(function() Panel.Tween(inspectBtn, TI.H, { BackgroundColor3 = C.Acc }) end)
+	clearLogBtn.MouseEnter:Connect(function() Panel.Tween(clearLogBtn, TI.H, { BackgroundColor3 = C.Hov, TextColor3 = C.Txt }) end)
+	clearLogBtn.MouseLeave:Connect(function() Panel.Tween(clearLogBtn, TI.H, { BackgroundColor3 = C.Btn, TextColor3 = C.Mut }) end)
+
+	clearLogBtn.MouseButton1Click:Connect(function()
+		table.clear(logs)
+		consoleOut.Text = "-- Console cleared."
+	end)
+
+	-- Builds a sandboxed environment that logs any HttpService:GetAsync or loadstring source
+	local function CreateInspectedEnv()
+		local baseEnv = getfenv(0)
+		local httpProxy = setmetatable({
+			GetAsync = function(_, url, ...)
+				AppendLog("HTTP GET REQUEST", url)
+				local result = HttpService:GetAsync(url, ...)
+				AppendLog("FETCHED SOURCE (" .. #result .. " chars)", result)
+				return result
+			end
+		}, {
+			__index = function(_, k)
+				local v = HttpService[k]
+				if type(v) == "function" then
+					return function(_, ...) return v(HttpService, ...) end
+				end
+				return v
+			end
+		})
+
+		local gameProxy = setmetatable({
+			GetService = function(_, serviceName)
+				if serviceName == "HttpService" then return httpProxy end
+				return game:GetService(serviceName)
+			end
+		}, {
+			__index = function(_, k)
+				local v = game[k]
+				if type(v) == "function" then
+					return function(_, ...) return v(game, ...) end
+				end
+				return v
+			end
+		})
+
+		local env = {
+			game = gameProxy,
+			loadstring = function(chunk, chunkName)
+				AppendLog("LOADSTRING CAPTURED (" .. #tostring(chunk) .. " chars)", chunk)
+				local fn, err = loadstring(chunk, chunkName)
+				if fn then setfenv(fn, getfenv(1)) end
+				return fn, err
+			end,
+			print = function(...)
+				local parts = {}
+				for i = 1, select("#", ...) do table.insert(parts, tostring(select(i, ...))) end
+				AppendLog("PRINT", table.concat(parts, "\t"))
+			end,
+			warn = function(...)
+				local parts = {}
+				for i = 1, select("#", ...) do table.insert(parts, tostring(select(i, ...))) end
+				AppendLog("WARN", table.concat(parts, "\t"))
+			end
+		}
+		return setmetatable(env, { __index = baseEnv })
+	end
+
+	inspectBtn.MouseButton1Click:Connect(function()
+		local raw = urlOrCodeBox.Text:match("^%s*(.-)%s*$")
+		if raw == "" then return end
+
+		-- If a direct URL is pasted, fetch its source first so you can inspect it
+		if raw:match("^https?://") then
+			local ok, fetched = pcall(function() return HttpService:GetAsync(raw) end)
+			if not ok then
+				AppendLog("HTTP ERROR", fetched)
+				Panel.Sound(550209561, 0.4)
+				return
+			end
+			AppendLog("FETCHED URL SOURCE (" .. #fetched .. " chars)", fetched)
+			raw = fetched
+		else
+			AppendLog("EXECUTING INPUT SOURCE", raw)
+		end
+
+		local fn, compileErr = loadstring(raw)
+		if not fn then
+			AppendLog("SYNTAX ERROR", compileErr)
+			Panel.Sound(550209561, 0.4)
+			return
+		end
+
+		setfenv(fn, CreateInspectedEnv())
+		local ok, runErr = pcall(fn)
+		if ok then
+			AppendLog("STATUS", "Finished execution cleanly.")
+			Panel.Sound(4590657391, 0.4)
+		else
+			AppendLog("RUNTIME ERROR", runErr)
+			Panel.Sound(550209561, 0.4)
+		end
+	end)
+end
 
 
 	Panel.OnUnload(function()
