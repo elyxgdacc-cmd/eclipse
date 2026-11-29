@@ -619,6 +619,80 @@ do
 			distBox.Text = tostring(tpDistance)
 		end
 	end)
+	-- 4. Hologram Decoy Clone
+	local activeClone = nil
+	local function ClearClone()
+		if activeClone then
+			activeClone:Destroy()
+			activeClone = nil
+		end
+	end
+
+	local cloneBtn = Panel.New("TextButton", {
+		Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = C.Btn, Text = "", AutoButtonColor = false
+	}, P_Pro, 9, C.Acc)
+	local cloneTitle = Panel.New("TextLabel", {
+		Size = UDim2.new(1, -24, 0, 18), Position = UDim2.new(0, 12, 0, 5), BackgroundTransparency = 1,
+		Text = "Spawn Decoy Clone", TextColor3 = C.Acc, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left
+	}, cloneBtn)
+	local cloneSub = Panel.New("TextLabel", {
+		Size = UDim2.new(1, -24, 0, 14), Position = UDim2.new(0, 12, 0, 23), BackgroundTransparency = 1,
+		Text = "Spawns a hologram copy of your character that runs forward", TextColor3 = C.Mut, Font = Enum.Font.Gotham, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left
+	}, cloneBtn)
+
+	cloneBtn.MouseEnter:Connect(function() Panel.Tween(cloneBtn, TI.H, { BackgroundColor3 = C.Acc }); Panel.Tween(cloneTitle, TI.H, { TextColor3 = C.Drk }); Panel.Tween(cloneSub, TI.H, { TextColor3 = C.Drk }) end)
+	cloneBtn.MouseLeave:Connect(function() Panel.Tween(cloneBtn, TI.H, { BackgroundColor3 = C.Btn }); Panel.Tween(cloneTitle, TI.H, { TextColor3 = C.Acc }); Panel.Tween(cloneSub, TI.H, { TextColor3 = C.Mut }) end)
+
+	cloneBtn.MouseButton1Click:Connect(function()
+		local char = LP.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not char or not root then return end
+
+		ClearClone()
+		char.Archivable = true
+		local clone = char:Clone()
+		char.Archivable = false
+		if not clone then return end
+
+		clone.Name = LP.Name .. "_Decoy"
+		-- Remove client scripts/sounds from the clone so it doesn't duplicate UI or controls
+		for _, desc in ipairs(clone:GetDescendants()) do
+			if desc:IsA("LocalScript") or desc:IsA("Script") or desc:IsA("Sound") then
+				desc:Destroy()
+			elseif desc:IsA("BasePart") then
+				desc.CanCollide = (desc.Name == "Torso" or desc.Name == "UpperTorso" or desc.Name == "LowerTorso")
+			end
+		end
+
+		-- Add a sleek cyber hologram outline
+		local hl = Instance.new("Highlight")
+		hl.FillColor = C.Acc
+		hl.OutlineColor = C.Wht
+		hl.FillTransparency = 0.55
+		hl.OutlineTransparency = 0.1
+		hl.Parent = clone
+
+		clone:PivotTo(root.CFrame * CFrame.new(0, 0, -3))
+		clone.Parent = workspace
+		activeClone = clone
+		Panel.Sound(4590657391, 0.4)
+
+		-- Make the decoy sprint forward in the direction you were facing
+		local cloneHum = clone:FindFirstChildOfClass("Humanoid")
+		if cloneHum then
+			cloneHum.WalkSpeed = 24
+			local targetPos = root.Position + (root.CFrame.LookVector * 65)
+			cloneHum:MoveTo(targetPos)
+		end
+
+		-- Auto-despawn after 99999 seconds
+		task.delay(99999, function()
+			if activeClone == clone then
+				ClearClone()
+			end
+		end)
+	end)
+
 
 	Panel.OnUnload(function()
 		for _, c in pairs(proConns) do c:Disconnect() end
