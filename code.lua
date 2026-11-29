@@ -477,6 +477,7 @@ OnUnload = function(fn) table.insert(App.ExtraCleanup, fn) end
 local autoLoaded = App.SaveData.AutoLoad and ApplyConfig(App.SaveData.AutoLoad) and App.SaveData.AutoLoad or nil
 Enter()
 task.delay(0.35, function() PlaySound(4590657391, 0.5); Notify("Modern Panel", autoLoaded and ("Loaded successfully! (Auto: " .. autoLoaded .. ")") or "Loaded successfully!", 3) end)
+
 -- =============================================================================
 -- PRO HACKER MODULE: INFINITE JUMP, FLY & TP FORWARD
 -- =============================================================================
