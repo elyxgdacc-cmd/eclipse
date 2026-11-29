@@ -807,6 +807,68 @@ do
 	end)
 end
 
+-- =============================================================================
+-- MOVEMENT ADD-ON: VELOCITY ASSIST (BARRIER PUSH-THROUGH)
+-- =============================================================================
+do
+	local P_MoveTarget = Panel.Pages.Movement
+	local velConn, velAtt, linearVel = nil, nil, nil
+
+	local function CleanupVelAssist()
+		if velConn then velConn:Disconnect(); velConn = nil end
+		if linearVel then linearVel:Destroy(); linearVel = nil end
+		if velAtt then velAtt:Destroy(); velAtt = nil end
+	end
+
+	Panel.AddSection(P_MoveTarget, "Barrier Bypass")
+
+	Panel.AddToggle(P_MoveTarget, "VelAssist", "Velocity Assist", "Applies forward linear velocity to push through thick barriers", function(on)
+		if on then
+			if velConn then return end
+			velConn = RunService.Heartbeat:Connect(function()
+				local char = LP.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				if not root or not hum then return end
+
+				if not velAtt or velAtt.Parent ~= root then
+					if velAtt then velAtt:Destroy() end
+					velAtt = Instance.new("Attachment")
+					velAtt.Name = "VelAssistAttachment"
+					velAtt.Parent = root
+				end
+
+				if not linearVel or linearVel.Parent ~= root then
+					if linearVel then linearVel:Destroy() end
+					linearVel = Instance.new("LinearVelocity")
+					linearVel.Name = "VelAssistConstraint"
+					linearVel.Attachment0 = velAtt
+					linearVel.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+					linearVel.PrimaryTangentAxis = Vector3.new(1, 0, 0)
+					linearVel.SecondaryTangentAxis = Vector3.new(0, 0, 1)
+					linearVel.MaxForce = 1e6
+					linearVel.Parent = root
+				end
+
+				local dir = hum.MoveDirection
+				local pushSpeed = Panel.State["VelPower"] or 45
+				if dir.Magnitude > 0.05 then
+					linearVel.Enabled = true
+					linearVel.PlaneVelocity = Vector2.new(dir.X * pushSpeed, dir.Z * pushSpeed)
+				else
+					linearVel.Enabled = false
+					linearVel.PlaneVelocity = Vector2.zero
+				end
+			end)
+		else
+			CleanupVelAssist()
+		end
+	end)
+
+	Panel.AddSlider(P_MoveTarget, "VelPower", "Push Velocity", 20, 150, 45, nil, true)
+
+	Panel.OnUnload(CleanupVelAssist)
+end
 
 	Panel.OnUnload(function()
 		for _, c in pairs(proConns) do c:Disconnect() end
