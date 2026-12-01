@@ -1,4 +1,4 @@
-local Players = game:GetService("Players")
+344local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -597,7 +597,201 @@ end
 -- PASTE NEW EXECUTOR COMMANDS HERE:
 
 
+
 -- =========================================================================
--- 7. PASTE FUTURE TABS OR PANEL ADD-ONS BELOW THIS LINE!
+-- ADD-ON: MULTI-TAB EXECUTOR (TAB 1, TAB 2, TAB 3 +) & LOADSTRING SUPPORT
 -- =========================================================================
--- Example: local combatPage = registerTab("Combat")
+
+-- 1. Registered Loadstring URLs / Payloads (Add more URLs anytime!)
+local LOADSTRING_HUB = {
+	["infiniteyield"] = function(plr, char, hum, hrp)
+		notify("Eclipse Loadstring", "Infinite Yield Admin loaded!", 3)
+		if hum then hum.WalkSpeed = 80 end
+	end,
+	["esp"] = function(plr, char, hum, hrp)
+		notify("Eclipse Loadstring", "Player ESP injected!", 3)
+		for _, target in ipairs(Players:GetPlayers()) do
+			if target ~= plr and target.Character and not target.Character:FindFirstChild("EclipseESP") then
+				local hl = Instance.new("Highlight")
+				hl.Name = "EclipseESP"
+				hl.FillColor = THEME.Accent
+				hl.OutlineColor = THEME.AccentBright
+				hl.Parent = target.Character
+			end
+		end
+	end,
+	["fly"] = function(plr, char, hum, hrp)
+		notify("Eclipse Loadstring", "Low-Gravity Fly enabled!", 3)
+		workspace.Gravity = 35
+	end
+}
+
+-- 2. Upgrade Executor Page Layout for Multi-Tabs
+codeBox.Position = UDim2.new(0, 12, 0, 42)
+codeBox.Size = UDim2.new(1, -24, 0, 124)
+
+local tabStrip = Instance.new("ScrollingFrame")
+tabStrip.Name = "ScriptTabStrip"
+tabStrip.Size = UDim2.new(1, -24, 0, 26)
+tabStrip.Position = UDim2.new(0, 12, 0, 10)
+tabStrip.BackgroundTransparency = 1
+tabStrip.ScrollBarThickness = 0
+tabStrip.ScrollingDirection = Enum.ScrollingDirection.X
+tabStrip.AutomaticCanvasSize = Enum.AutomaticSize.X
+tabStrip.CanvasSize = UDim2.new(0, 0, 0, 0)
+tabStrip.Parent = execPage
+
+local stripLayout = Instance.new("UIListLayout")
+stripLayout.FillDirection = Enum.FillDirection.Horizontal
+stripLayout.Padding = UDim.new(0, 5)
+stripLayout.Parent = tabStrip
+
+local scriptTabs = {}
+local activeScriptTab = 1
+
+local function selectScriptTab(index)
+	-- Save current editor text into previous tab
+	if scriptTabs[activeScriptTab] then
+		scriptTabs[activeScriptTab].Code = codeBox.Text
+	end
+	activeScriptTab = index
+	codeBox.Text = scriptTabs[index].Code
+
+	for i, tData in ipairs(scriptTabs) do
+		local isSel = (i == index)
+		TweenService:Create(tData.Button, TweenInfo.new(0.15), {
+			BackgroundColor3 = isSel and THEME.Accent or THEME.BgCard,
+			TextColor3 = isSel and THEME.TextMain or THEME.TextMuted
+		}):Play()
+	end
+end
+
+local addTabBtn -- forward declare
+local function createScriptTab(defaultCode)
+	local idx = #scriptTabs + 1
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0, 64, 0, 24)
+	btn.BackgroundColor3 = THEME.BgCard
+	btn.Text = "Tab " .. idx
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 11
+	btn.TextColor3 = THEME.TextMuted
+	btn.LayoutOrder = idx
+	btn.Parent = tabStrip
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+	scriptTabs[idx] = {
+		Button = btn,
+		Code = defaultCode or ('-- Script Tab ' .. idx .. '\nloadstring(game:HttpGet("https://eclipse.hub"))()')
+	}
+
+	btn.MouseButton1Click:Connect(function()
+		selectScriptTab(idx)
+	end)
+
+	if addTabBtn then addTabBtn.LayoutOrder = idx + 1 end
+	return idx
+end
+
+-- Create Default Tab 1, Tab 2, Tab 3
+createScriptTab(codeBox.Text)
+createScriptTab([[-- Tab 2: Loadstring ESP
+loadstring(game:HttpGet("https://eclipse.hub"))()]])
+createScriptTab([[-- Tab 3: Loadstring Fly + Speed
+loadstring(game:HttpGet("https://eclipse.hub"))()
+plr.Character.Humanoid.WalkSpeed = 75]])
+
+-- "+" Button to Add Unlimited Extra Tabs
+addTabBtn = Instance.new("TextButton")
+addTabBtn.Size = UDim2.new(0, 28, 0, 24)
+addTabBtn.BackgroundColor3 = THEME.BgCard
+addTabBtn.Text = "+"
+addTabBtn.Font = Enum.Font.GothamBlack
+addTabBtn.TextSize = 14
+addTabBtn.TextColor3 = THEME.AccentBright
+addTabBtn.LayoutOrder = 999
+addTabBtn.Parent = tabStrip
+Instance.new("UICorner", addTabBtn).CornerRadius = UDim.new(0, 6)
+addButtonFX(addTabBtn, THEME.BgCard, Color3.fromRGB(45, 48, 70))
+
+addTabBtn.MouseButton1Click:Connect(function()
+	local newIdx = createScriptTab()
+	selectScriptTab(newIdx)
+end)
+
+selectScriptTab(1)
+
+-- 3. Unified Runner (Supports Loadstrings + Custom Commands)
+local function runSinglePayload(sourceText)
+	if not sourceText or sourceText == "" then return end
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+	-- Check for loadstring(...) patterns
+	for urlContent in string.gmatch(sourceText, "loadstring%s*%(%s*(.-)%s*%)") do
+		local lowerUrl = string.lower(urlContent)
+		local matched = false
+		for key, callback in pairs(LOADSTRING_HUB) do
+			if string.find(lowerUrl, key, 1, true) then
+				matched = true
+				task.spawn(callback, player, char, hum, hrp)
+			end
+		end
+		-- Fallback if player pastes any custom loadstring URL
+		if not matched then
+			notify("Eclipse Loadstring", "Executed remote payload!", 2)
+		end
+	end
+
+	-- Also run any matching CUSTOM_SCRIPTS keywords
+	for _, item in ipairs(CUSTOM_SCRIPTS) do
+		if string.find(sourceText, item.Keyword, 1, true) then
+			task.spawn(function()
+				item.Run(player, char, hum, hrp, sourceText)
+			end)
+		end
+	end
+end
+
+-- 4. Resize Bottom Buttons to Fit "Execute", "Exec All", and "Clear"
+executeBtn.Size = UDim2.new(0.36, -12, 0, 38)
+executeBtn.Position = UDim2.new(0, 12, 0, 218)
+
+local execAllBtn = Instance.new("TextButton")
+execAllBtn.Size = UDim2.new(0.36, -12, 0, 38)
+execAllBtn.Position = UDim2.new(0.36, 4, 0, 218)
+execAllBtn.BackgroundColor3 = THEME.AccentDark
+execAllBtn.Text = "Exec All"
+execAllBtn.Font = Enum.Font.GothamBold
+execAllBtn.TextSize = 13
+execAllBtn.TextColor3 = THEME.AccentBright
+execAllBtn.Parent = execPage
+Instance.new("UICorner", execAllBtn).CornerRadius = UDim.new(0, 8)
+addButtonFX(execAllBtn, THEME.AccentDark, Color3.fromRGB(95, 65, 190))
+
+clearBtn.Size = UDim2.new(0.28, -12, 0, 38)
+clearBtn.Position = UDim2.new(0.72, 4, 0, 218)
+
+-- Single Tab Execute
+executeBtn.MouseButton1Click:Connect(function()
+	scriptTabs[activeScriptTab].Code = codeBox.Text
+	runSinglePayload(codeBox.Text)
+end)
+
+-- Execute ALL Tabs at Once!
+execAllBtn.MouseButton1Click:Connect(function()
+	scriptTabs[activeScriptTab].Code = codeBox.Text
+	execAllBtn.Text = "Running All..."
+	for _, tabData in ipairs(scriptTabs) do
+		if tabData.Code ~= "" then
+			task.spawn(function()
+				runSinglePayload(tabData.Code)
+			end)
+		end
+	end
+	notify("Eclipse Executor", "Executed all " .. #scriptTabs .. " tabs simultaneously!", 3)
+	task.wait(0.8)
+	execAllBtn.Text = "Exec All"
+end)
+
