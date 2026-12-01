@@ -1107,8 +1107,7 @@ do
 			end
 		end
 	end
-	PatchDeleteButtons()
-	P_Set.DescendantAdded:Connect(function() task.defer(PatchDeleteButtons) end)
+	 task.defer(PatchDeleteButtons) end)
 
 	-- Theme Color Switcher & Keybind Section in Settings
 	Panel.AddSection(P_Set, "Customization & Keybind")
