@@ -1,3 +1,161 @@
+-- =========================================================================
+-- ADD-ON: ECLIPSE LOGO, MINIMIZE (-), UNLOAD (X) & PURPLE FPS THEME
+-- =========================================================================
+local LOGO_IMAGE_ID = "rbxassetid://128926813483129"
+
+local UserInputService = game:GetService("UserInputService")
+local savedPos = mainFrame.Position
+
+-- Add Small Logo Icon to Top Bar & Shift Title
+local topLogo = Instance.new("ImageLabel")
+topLogo.Size = UDim2.new(0, 24, 0, 24)
+topLogo.Position = UDim2.new(0, 12, 0.5, -12)
+topLogo.BackgroundTransparency = 1
+topLogo.Image = LOGO_IMAGE_ID
+topLogo.Parent = topBar
+
+local topLogoCorner = Instance.new("UICorner")
+topLogoCorner.CornerRadius = UDim.new(1, 0)
+topLogoCorner.Parent = topLogo
+
+for _, child in ipairs(topBar:GetChildren()) do
+	if child:IsA("TextLabel") and child.Name ~= "TopFpsLabel" then
+		child.Position = UDim2.new(0, 44, 0, 0)
+	end
+end
+
+-- Restyle Top Bar FPS Label to Purple & shift left for - and X buttons
+topFpsLabel.Position = UDim2.new(1, -172, 0, 0)
+topFpsLabel.Size = UDim2.new(0, 90, 1, 0)
+topFpsLabel.TextColor3 = Color3.fromRGB(175, 140, 255)
+
+-- Restyle FPS Boost Page from Green to Sleek Purple
+bigFpsDisplay.TextColor3 = Color3.fromRGB(175, 140, 255)
+bigFpsDisplay.BackgroundColor3 = Color3.fromRGB(15, 16, 22)
+local fpsStroke = Instance.new("UIStroke")
+fpsStroke.Color = Color3.fromRGB(65, 50, 115)
+fpsStroke.Thickness = 1
+fpsStroke.Parent = bigFpsDisplay
+
+boostBtn.BackgroundColor3 = Color3.fromRGB(130, 95, 255)
+boostBtn.MouseButton1Click:Connect(function()
+	task.wait(0.55)
+	boostBtn.BackgroundColor3 = Color3.fromRGB(75, 55, 155)
+end)
+
+-- Create Minimized Floating Logo Button
+local logoBtn = Instance.new("ImageButton")
+logoBtn.Name = "EclipseLogoBtn"
+logoBtn.Size = UDim2.new(0, 54, 0, 54)
+logoBtn.Position = UDim2.new(0, 24, 0.5, -27)
+logoBtn.BackgroundColor3 = Color3.fromRGB(20, 21, 30)
+logoBtn.Image = LOGO_IMAGE_ID
+logoBtn.ScaleType = Enum.ScaleType.Fit
+logoBtn.Visible = false
+logoBtn.AutoButtonColor = false
+logoBtn.Parent = screenGui
+
+local logoCorner = Instance.new("UICorner")
+logoCorner.CornerRadius = UDim.new(1, 0)
+logoCorner.Parent = logoBtn
+
+local logoStroke = Instance.new("UIStroke")
+logoStroke.Color = Color3.fromRGB(145, 110, 255)
+logoStroke.Thickness = 2
+logoStroke.Parent = logoBtn
+
+-- Create "-" Minimize & "X" Unload Buttons in Top Bar
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 28, 0, 28)
+minBtn.Position = UDim2.new(1, -70, 0.5, -14)
+minBtn.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
+minBtn.Text = "-"
+minBtn.Font = Enum.Font.GothamBold
+minBtn.TextSize = 18
+minBtn.TextColor3 = Color3.fromRGB(220, 220, 240)
+minBtn.Parent = topBar
+
+local minCorner = Instance.new("UICorner")
+minCorner.CornerRadius = UDim.new(0, 7)
+minCorner.Parent = minBtn
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 28, 0, 28)
+closeBtn.Position = UDim2.new(1, -36, 0.5, -14)
+closeBtn.BackgroundColor3 = Color3.fromRGB(55, 32, 48)
+closeBtn.Text = "X"
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 13
+closeBtn.TextColor3 = Color3.fromRGB(255, 120, 150)
+closeBtn.Parent = topBar
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 7)
+closeCorner.Parent = closeBtn
+
+-- Minimize into Logo & Restore
+minBtn.MouseButton1Click:Connect(function()
+	savedPos = mainFrame.Position
+	local shrink = TweenService:Create(mainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		Size = UDim2.new(0, 0, 0, 0),
+		Position = logoBtn.Position
+	})
+	shrink:Play()
+	shrink.Completed:Connect(function()
+		mainFrame.Visible = false
+		logoBtn.Visible = true
+	end)
+end)
+
+logoBtn.MouseButton1Click:Connect(function()
+	logoBtn.Visible = false
+	mainFrame.Visible = true
+	TweenService:Create(mainFrame, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Size = UDim2.new(0, 480, 0, 310),
+		Position = savedPos
+	}):Play()
+end)
+
+-- Unload Panel on "X" Click
+closeBtn.MouseButton1Click:Connect(function()
+	pcall(function()
+		StarterGui:SetCore("SendNotification", {Title = "Eclipse Panel", Text = "Panel unloaded.", Duration = 2})
+	end)
+	local unloadTween = TweenService:Create(mainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		Size = UDim2.new(0, 0, 0, 0),
+		Position = UDim2.new(mainFrame.Position.X.Scale, mainFrame.Position.X.Offset + 240, mainFrame.Position.Y.Scale, mainFrame.Position.Y.Offset + 155)
+	})
+	unloadTween:Play()
+	unloadTween.Completed:Connect(function()
+		screenGui:Destroy()
+	end)
+end)
+
+-- Make Floating Logo Draggable
+local lDrag, lInput, lStart, lPos
+logoBtn.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		lDrag = true
+		lStart = input.Position
+		lPos = logoBtn.Position
+	end
+end)
+logoBtn.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		lInput = input
+	end
+end)
+UserInputService.InputChanged:Connect(function(input)
+	if input == lInput and lDrag then
+		local delta = input.Position - lStart
+		logoBtn.Position = UDim2.new(lPos.X.Scale, lPos.X.Offset + delta.X, lPos.Y.Scale, lPos.Y.Offset + delta.Y)
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		lDrag = false
+	end
+end)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -444,4 +602,163 @@ end)
 -- FUTURE PANEL ADD-ONS SECTION: PASTE ANY EXTRA UI/KEYBIND ADD-ONS BELOW!
 -- (You already have screenGui, mainFrame, topBar, sidebar, and contentArea)
 -- =========================================================================
+-- =========================================================================
+-- ADD-ON: ECLIPSE LOGO, MINIMIZE (-), UNLOAD (X) & PURPLE FPS THEME
+-- =========================================================================
+local LOGO_IMAGE_ID = "rbxassetid://128926813483129"
+
+local UserInputService = game:GetService("UserInputService")
+local savedPos = mainFrame.Position
+
+-- Add Small Logo Icon to Top Bar & Shift Title
+local topLogo = Instance.new("ImageLabel")
+topLogo.Size = UDim2.new(0, 24, 0, 24)
+topLogo.Position = UDim2.new(0, 12, 0.5, -12)
+topLogo.BackgroundTransparency = 1
+topLogo.Image = LOGO_IMAGE_ID
+topLogo.Parent = topBar
+
+local topLogoCorner = Instance.new("UICorner")
+topLogoCorner.CornerRadius = UDim.new(1, 0)
+topLogoCorner.Parent = topLogo
+
+for _, child in ipairs(topBar:GetChildren()) do
+	if child:IsA("TextLabel") and child.Name ~= "TopFpsLabel" then
+		child.Position = UDim2.new(0, 44, 0, 0)
+	end
+end
+
+-- Restyle Top Bar FPS Label to Purple & shift left for - and X buttons
+topFpsLabel.Position = UDim2.new(1, -172, 0, 0)
+topFpsLabel.Size = UDim2.new(0, 90, 1, 0)
+topFpsLabel.TextColor3 = Color3.fromRGB(175, 140, 255)
+
+-- Restyle FPS Boost Page from Green to Sleek Purple
+bigFpsDisplay.TextColor3 = Color3.fromRGB(175, 140, 255)
+bigFpsDisplay.BackgroundColor3 = Color3.fromRGB(15, 16, 22)
+local fpsStroke = Instance.new("UIStroke")
+fpsStroke.Color = Color3.fromRGB(65, 50, 115)
+fpsStroke.Thickness = 1
+fpsStroke.Parent = bigFpsDisplay
+
+boostBtn.BackgroundColor3 = Color3.fromRGB(130, 95, 255)
+boostBtn.MouseButton1Click:Connect(function()
+	task.wait(0.55)
+	boostBtn.BackgroundColor3 = Color3.fromRGB(75, 55, 155)
+end)
+
+-- Create Minimized Floating Logo Button
+local logoBtn = Instance.new("ImageButton")
+logoBtn.Name = "EclipseLogoBtn"
+logoBtn.Size = UDim2.new(0, 54, 0, 54)
+logoBtn.Position = UDim2.new(0, 24, 0.5, -27)
+logoBtn.BackgroundColor3 = Color3.fromRGB(20, 21, 30)
+logoBtn.Image = LOGO_IMAGE_ID
+logoBtn.ScaleType = Enum.ScaleType.Fit
+logoBtn.Visible = false
+logoBtn.AutoButtonColor = false
+logoBtn.Parent = screenGui
+
+local logoCorner = Instance.new("UICorner")
+logoCorner.CornerRadius = UDim.new(1, 0)
+logoCorner.Parent = logoBtn
+
+local logoStroke = Instance.new("UIStroke")
+logoStroke.Color = Color3.fromRGB(145, 110, 255)
+logoStroke.Thickness = 2
+logoStroke.Parent = logoBtn
+
+-- Create "-" Minimize & "X" Unload Buttons in Top Bar
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 28, 0, 28)
+minBtn.Position = UDim2.new(1, -70, 0.5, -14)
+minBtn.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
+minBtn.Text = "-"
+minBtn.Font = Enum.Font.GothamBold
+minBtn.TextSize = 18
+minBtn.TextColor3 = Color3.fromRGB(220, 220, 240)
+minBtn.Parent = topBar
+
+local minCorner = Instance.new("UICorner")
+minCorner.CornerRadius = UDim.new(0, 7)
+minCorner.Parent = minBtn
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 28, 0, 28)
+closeBtn.Position = UDim2.new(1, -36, 0.5, -14)
+closeBtn.BackgroundColor3 = Color3.fromRGB(55, 32, 48)
+closeBtn.Text = "X"
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 13
+closeBtn.TextColor3 = Color3.fromRGB(255, 120, 150)
+closeBtn.Parent = topBar
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 7)
+closeCorner.Parent = closeBtn
+
+-- Minimize into Logo & Restore
+minBtn.MouseButton1Click:Connect(function()
+	savedPos = mainFrame.Position
+	local shrink = TweenService:Create(mainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		Size = UDim2.new(0, 0, 0, 0),
+		Position = logoBtn.Position
+	})
+	shrink:Play()
+	shrink.Completed:Connect(function()
+		mainFrame.Visible = false
+		logoBtn.Visible = true
+	end)
+end)
+
+logoBtn.MouseButton1Click:Connect(function()
+	logoBtn.Visible = false
+	mainFrame.Visible = true
+	TweenService:Create(mainFrame, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Size = UDim2.new(0, 480, 0, 310),
+		Position = savedPos
+	}):Play()
+end)
+
+-- Unload Panel on "X" Click
+closeBtn.MouseButton1Click:Connect(function()
+	pcall(function()
+		StarterGui:SetCore("SendNotification", {Title = "Eclipse Panel", Text = "Panel unloaded.", Duration = 2})
+	end)
+	local unloadTween = TweenService:Create(mainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		Size = UDim2.new(0, 0, 0, 0),
+		Position = UDim2.new(mainFrame.Position.X.Scale, mainFrame.Position.X.Offset + 240, mainFrame.Position.Y.Scale, mainFrame.Position.Y.Offset + 155)
+	})
+	unloadTween:Play()
+	unloadTween.Completed:Connect(function()
+		screenGui:Destroy()
+	end)
+end)
+
+-- Make Floating Logo Draggable
+local lDrag, lInput, lStart, lPos
+logoBtn.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		lDrag = true
+		lStart = input.Position
+		lPos = logoBtn.Position
+	end
+end)
+logoBtn.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		lInput = input
+	end
+end)
+UserInputService.InputChanged:Connect(function(input)
+	if input == lInput and lDrag then
+		local delta = input.Position - lStart
+		logoBtn.Position = UDim2.new(lPos.X.Scale, lPos.X.Offset + delta.X, lPos.Y.Scale, lPos.Y.Offset + delta.Y)
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		lDrag = false
+	end
+end)
+
 
