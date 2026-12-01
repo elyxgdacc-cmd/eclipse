@@ -1015,6 +1015,500 @@ do
 	end)
 end
 
+-- =============================================================================
+-- ECLIPSE v2.0 EXPANSION - PART 1: BRANDING, SIZE, CONFIG FIXES, THEME & KEYBIND
+-- =============================================================================
+do
+	local TeleportService = game:GetService("TeleportService")
+
+	-- 1. Upgrade Window Branding & Dimensions (540 x 370)
+	Gui.Name = "EclipseUI"
+	Pill.Text = "ECLIPSE"
+	Pill.Size = UDim2.new(0, 96, 0, 36)
+	Main.Size = UDim2.new(0, 540, 0, 370)
+
+	-- Add ECLIPSE Header Badge to Sidebar
+	local brandHdr = Panel.New("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, LayoutOrder = -10 }, TabList)
+	local brandTitle = Panel.New("TextLabel", { Size = UDim2.new(0.7, 0, 1, 0), Position = UDim2.new(0, 6, 0, 0), BackgroundTransparency = 1, Text = "ECLIPSE", TextColor3 = C.Acc, Font = Enum.Font.GothamBlack, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left }, brandHdr)
+	local brandVer = Panel.New("TextLabel", { Size = UDim2.new(0.3, -4, 0, 18), Position = UDim2.new(0.7, 0, 0.5, -9), BackgroundColor3 = C.Btn, Text = "v2.0", TextColor3 = C.Acc, Font = Enum.Font.GothamBold, TextSize = 9 }, brandHdr, 5)
+
+	-- 2. Upgrade Settings Tab: Clear Auto-Load Button, 2-Step Delete Confirmation, Theme & Keybind
+	local P_Set = Panel.Pages.Settings
+
+	-- Add a dedicated "Clear Auto-Load" button to the Config Manager card
+	for _, desc in ipairs(P_Set:GetDescendants()) do
+		if desc:IsA("TextLabel") and desc.Text:find("Auto%-Load") and desc.Parent and desc.Parent:IsA("Frame") then
+			local pill = desc.Parent
+			desc.Size = UDim2.new(1, -82, 1, 0)
+			local clearAutoBtn = Panel.New("TextButton", {
+				Size = UDim2.new(0, 68, 0, 18), Position = UDim2.new(1, -72, 0.5, -9),
+				BackgroundColor3 = C.Side, Text = "Clear Auto", TextColor3 = C.Dng,
+				Font = Enum.Font.GothamBold, TextSize = 9, AutoButtonColor = false
+			}, pill, 5)
+			clearAutoBtn.MouseEnter:Connect(function() Panel.Tween(clearAutoBtn, TI.H, { BackgroundColor3 = C.Dng, TextColor3 = C.Wht }) end)
+			clearAutoBtn.MouseLeave:Connect(function() Panel.Tween(clearAutoBtn, TI.H, { BackgroundColor3 = C.Side, TextColor3 = C.Dng }) end)
+			clearAutoBtn.MouseButton1Click:Connect(function()
+				App.SaveData.AutoLoad = nil
+				pcall(function() if writefile then writefile("ModernPanelConfigs/saves.json", HttpService:JSONEncode(App.SaveData)) end end)
+				desc.Text = "Auto-Load: None"
+				desc.TextColor3 = C.Mut
+				for _, r in ipairs(P_Set:GetDescendants()) do
+					if r:IsA("TextButton") and r.Text == "Auto ✓" then
+						r.Text = "Auto"; r.BackgroundColor3 = C.Side; r.TextColor3 = C.Mut
+					end
+				end
+				Panel.Notify("Eclipse", "Auto-Load cleared!", 2)
+			end)
+			break
+		end
+	end
+
+	-- Upgrade Saved Profile Delete ("×") Buttons with 2-Step Confirmation ("Sure?")
+	local function PatchDeleteButtons()
+		for _, btn in ipairs(P_Set:GetDescendants()) do
+			if btn:IsA("TextButton") and btn.Text == "×" and not btn:GetAttribute("ConfirmPatched") then
+				btn:SetAttribute("ConfirmPatched", true)
+				local row = btn.Parent
+				local nameLbl = row and row:FindFirstChildOfClass("TextLabel")
+				local rawName = nameLbl and nameLbl.Text:gsub("^★%s*", "") or ""
+				local armed = false
+
+				-- Intercept click by placing a confirmation overlay button right over the original "×"
+				local safeDel = Panel.New("TextButton", {
+					Size = btn.Size, Position = btn.Position, BackgroundColor3 = C.Side,
+					Text = "×", TextColor3 = C.Dng, Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false, ZIndex = btn.ZIndex + 2
+				}, row, 6)
+				btn.Visible = false
+
+				safeDel.MouseButton1Click:Connect(function()
+					if not armed then
+						armed = true
+						safeDel.Text = "Sure?"
+						safeDel.Size = UDim2.new(0, 42, 0, 24)
+						safeDel.Position = UDim2.new(1, -48, 0.5, -12)
+						Panel.Tween(safeDel, TI.H, { BackgroundColor3 = C.Dng, TextColor3 = C.Wht })
+						task.delay(3, function()
+							if armed and safeDel.Parent then
+								armed = false
+								safeDel.Text = "×"
+								safeDel.Size = UDim2.new(0, 24, 0, 24)
+								safeDel.Position = UDim2.new(1, -30, 0.5, -12)
+								Panel.Tween(safeDel, TI.H, { BackgroundColor3 = C.Side, TextColor3 = C.Dng })
+							end
+						end)
+					else
+						App.SaveData.Configs[rawName] = nil
+						if App.SaveData.AutoLoad == rawName then App.SaveData.AutoLoad = nil end
+						pcall(function() if writefile then writefile("ModernPanelConfigs/saves.json", HttpService:JSONEncode(App.SaveData)) end end)
+						if row then row:Destroy() end
+						Panel.Notify("Eclipse", "Deleted profile: " .. rawName, 2)
+					end
+				end)
+			end
+		end
+	end
+	PatchDeleteButtons()
+	P_Set.DescendantAdded:Connect(function() task.defer(PatchDeleteButtons) end)
+
+	-- Theme Color Switcher & Keybind Section in Settings
+	Panel.AddSection(P_Set, "Customization & Keybind")
+
+	local Themes = {
+		{ Name = "Sky Blue", Col = Color3.fromRGB(56, 189, 248) },
+		{ Name = "Cyber Purple", Col = Color3.fromRGB(168, 85, 247) },
+		{ Name = "Matrix Green", Col = Color3.fromRGB(34, 197, 94) },
+		{ Name = "Crimson", Col = Color3.fromRGB(244, 63, 94) },
+		{ Name = "Gold", Col = Color3.fromRGB(250, 204, 21) },
+	}
+
+	local function ApplyThemeColor(col)
+		local oldAcc = C.Acc
+		C.Acc = col
+		brandTitle.TextColor3 = col
+		brandVer.TextColor3 = col
+		Pill.TextColor3 = col
+		local pillStroke = Pill:FindFirstChildOfClass("UIStroke")
+		if pillStroke then pillStroke.Color = col end
+		for _, t in ipairs(App.Tabs) do if t.I then t.I.BackgroundColor3 = col end end
+		for _, desc in ipairs(Gui:GetDescendants()) do
+			if desc:IsA("TextLabel") or desc:IsA("TextButton") then
+				if desc.TextColor3 == oldAcc then desc.TextColor3 = col end
+			elseif desc:IsA("UIStroke") then
+				if desc.Color == oldAcc then desc.Color = col end
+			end
+		end
+	end
+
+	local themeDrop = Panel.AddDropdown(P_Set, "Theme Color", "Switch Eclipse accent color")
+	for _, th in ipairs(Themes) do
+		local tBtn = Panel.New("TextButton", {
+			Size = UDim2.new(1, 0, 0, 30), BackgroundColor3 = C.Btn,
+			Text = "   " .. th.Name, TextColor3 = th.Col, Font = Enum.Font.GothamBold,
+			TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false
+		}, themeDrop, 7)
+		tBtn.MouseButton1Click:Connect(function()
+			ApplyThemeColor(th.Col)
+			Panel.Sound(4590657391, 0.35)
+		end)
+	end
+
+	-- Toggle Keybind Selector (Default: RightShift)
+	local toggleKey = Enum.KeyCode.RightShift
+	local listeningKey = false
+	local keyCard = Panel.New("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundColor3 = C.Btn }, P_Set, 9)
+	Panel.New("TextLabel", { Size = UDim2.new(0.6, 0, 1, 0), Position = UDim2.new(0, 12, 0, 0), BackgroundTransparency = 1, Text = "Menu Toggle Keybind", TextColor3 = C.Txt, Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left }, keyCard)
+	local keyBtn = Panel.New("TextButton", { Size = UDim2.new(0.4, -18, 0, 24), Position = UDim2.new(0.6, 6, 0.5, -12), BackgroundColor3 = C.Side, Text = toggleKey.Name, TextColor3 = C.Acc, Font = Enum.Font.GothamBold, TextSize = 10, AutoButtonColor = false }, keyCard, 6)
+
+	keyBtn.MouseButton1Click:Connect(function()
+		listeningKey = true
+		keyBtn.Text = "Press any key..."
+		keyBtn.TextColor3 = C.Wht
+	end)
+
+	local keyConn = UIS.InputBegan:Connect(function(inp, gp)
+		if listeningKey and inp.UserInputType == Enum.UserInputType.Keyboard then
+			listeningKey = false
+			toggleKey = inp.KeyCode
+			keyBtn.Text = toggleKey.Name
+			keyBtn.TextColor3 = C.Acc
+			return
+		end
+		if not gp and inp.UserInputType == Enum.UserInputType.Keyboard and inp.KeyCode == toggleKey then
+			if Main.Visible then
+				-- Trigger Minimize
+				for _, b in ipairs(Ctrls:GetChildren()) do if b:IsA("TextButton") and b.Text == "–" then firesignal(b.MouseButton1Click) end end
+				if Main.Visible then Main.Visible = false; Pill.Visible = true; PScale.Scale = 1 end
+			else
+				Pill.Visible = false; Main.Visible = true; MScale.Scale = 1; Main.BackgroundTransparency = 0
+			end
+		end
+	end)
+
+	-- Rejoin Server Button
+	local rejoinBtn = Panel.New("TextButton", { Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = C.Btn, Text = "Rejoin Server", TextColor3 = C.Acc, Font = Enum.Font.GothamBold, TextSize = 11, AutoButtonColor = false }, P_Set, 8, C.Acc)
+	rejoinBtn.MouseEnter:Connect(function() Panel.Tween(rejoinBtn, TI.H, { BackgroundColor3 = C.Acc, TextColor3 = C.Drk }) end)
+	rejoinBtn.MouseLeave:Connect(function() Panel.Tween(rejoinBtn, TI.H, { BackgroundColor3 = C.Btn, TextColor3 = C.Acc }) end)
+	rejoinBtn.MouseButton1Click:Connect(function()
+		Panel.Notify("Eclipse", "Rejoining server...", 3)
+		pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LP) end)
+	end)
+
+	Panel.OnUnload(function()
+		if keyConn then keyConn:Disconnect() end
+	end)
+end
+-- =============================================================================
+-- ECLIPSE v2.0 EXPANSION - PART 2: WORLD & TELEPORTS TAB
+-- =============================================================================
+do
+	local P_World = Panel.AddTab("World")
+	local waypoints = {}
+	local spectatingPlr = nil
+	local defaultGravity = workspace.Gravity
+	local defaultClock = Lighting.ClockTime
+
+	Panel.AddSection(P_World, "Environment")
+
+	Panel.AddSlider(P_World, "WorldGravity", "Workspace Gravity", 20, 300, math.floor(defaultGravity), function(val)
+		workspace.Gravity = val
+	end, true)
+
+	Panel.AddSlider(P_World, "WorldTime", "Time of Day (Hour)", 0, 24, math.floor(defaultClock), function(val)
+		Lighting.ClockTime = val
+	end, true)
+
+	-- Custom Waypoint Saver
+	Panel.AddSection(P_World, "Waypoints")
+
+	local wpCard = Panel.New("Frame", { Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = C.Side }, P_World, 9, C.Brd)
+	local wpInput = Panel.New("TextBox", { Size = UDim2.new(0.68, -10, 0, 28), Position = UDim2.new(0, 8, 0.5, -14), BackgroundColor3 = C.Btn, Text = "", PlaceholderText = "Waypoint name (e.g. Arena)...", TextColor3 = C.Txt, PlaceholderColor3 = C.Mut, Font = Enum.Font.Gotham, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false }, wpCard, 7)
+	Panel.New("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, wpInput)
+	local wpSaveBtn = Panel.New("TextButton", { Size = UDim2.new(0.32, -10, 0, 28), Position = UDim2.new(0.68, 2, 0.5, -14), BackgroundColor3 = C.Wht, Text = "SAVE POS", TextColor3 = C.Drk, Font = Enum.Font.GothamBold, TextSize = 10, AutoButtonColor = false }, wpCard, 7)
+
+	local wpList, resizeWpDrop = Panel.AddDropdown(P_World, "Saved Waypoints", "Teleport to saved map locations")
+
+	local function RefreshWaypoints()
+		for _, ch in ipairs(wpList:GetChildren()) do if ch:IsA("Frame") then ch:Destroy() end end
+		for name, cf in pairs(waypoints) do
+			local row = Panel.New("Frame", { Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = C.Btn }, wpList, 7)
+			Panel.New("TextLabel", { Size = UDim2.new(1, -86, 1, 0), Position = UDim2.new(0, 10, 0, 0), BackgroundTransparency = 1, Text = name, TextColor3 = C.Txt, Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, row)
+			local tpB = Panel.New("TextButton", { Size = UDim2.new(0, 46, 0, 22), Position = UDim2.new(1, -78, 0.5, -11), BackgroundColor3 = C.Side, Text = "TP", TextColor3 = C.Acc, Font = Enum.Font.GothamBold, TextSize = 10, AutoButtonColor = false }, row, 5)
+			local delB = Panel.New("TextButton", { Size = UDim2.new(0, 22, 0, 22), Position = UDim2.new(1, -28, 0.5, -11), BackgroundColor3 = C.Side, Text = "×", TextColor3 = C.Dng, Font = Enum.Font.GothamBold, TextSize = 11, AutoButtonColor = false }, row, 5)
+
+			tpB.MouseButton1Click:Connect(function()
+				local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+				if root then root.CFrame = cf; Panel.Sound(4590657391, 0.35) end
+			end)
+			delB.MouseButton1Click:Connect(function()
+				waypoints[name] = nil; RefreshWaypoints()
+			end)
+		end
+		resizeWpDrop()
+	end
+
+	wpSaveBtn.MouseButton1Click:Connect(function()
+		local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+		local name = wpInput.Text:match("^%s*(.-)%s*$")
+		if not root or name == "" then return end
+		waypoints[name] = root.CFrame
+		wpInput.Text = ""
+		RefreshWaypoints()
+		Panel.Notify("Eclipse", "Saved waypoint: " .. name, 2)
+	end)
+
+	-- Player Teleport & Spectate List
+	Panel.AddSection(P_World, "Players")
+	local plrList, resizePlrDrop = Panel.AddDropdown(P_World, "Server Players", "Teleport to or Spectate players")
+
+	local function StopSpectate()
+		spectatingPlr = nil
+		local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+		if hum then Cam.CameraSubject = hum end
+	end
+
+	local function RefreshPlayerList()
+		for _, ch in ipairs(plrList:GetChildren()) do if ch:IsA("Frame") then ch:Destroy() end end
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= LP then
+				local row = Panel.New("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = C.Btn }, plrList, 7)
+				Panel.New("TextLabel", { Size = UDim2.new(1, -112, 1, 0), Position = UDim2.new(0, 10, 0, 0), BackgroundTransparency = 1, Text = plr.DisplayName, TextColor3 = C.Txt, Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, row)
+				local tpB = Panel.New("TextButton", { Size = UDim2.new(0, 42, 0, 22), Position = UDim2.new(1, -106, 0.5, -11), BackgroundColor3 = C.Side, Text = "TP", TextColor3 = C.Acc, Font = Enum.Font.GothamBold, TextSize = 10, AutoButtonColor = false }, row, 5)
+				local specB = Panel.New("TextButton", { Size = UDim2.new(0, 56, 0, 22), Position = UDim2.new(1, -60, 0.5, -11), BackgroundColor3 = spectatingPlr == plr and C.Wht or C.Side, Text = spectatingPlr == plr and "Stop" or "Spec", TextColor3 = spectatingPlr == plr and C.Drk or C.Mut, Font = Enum.Font.GothamBold, TextSize = 10, AutoButtonColor = false }, row, 5)
+
+				tpB.MouseButton1Click:Connect(function()
+					local myRoot = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+					local tRoot = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+					if myRoot and tRoot then myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, 3); Panel.Sound(4590657391, 0.35) end
+				end)
+				specB.MouseButton1Click:Connect(function()
+					if spectatingPlr == plr then
+						StopSpectate()
+					else
+						local tHum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+						if tHum then spectatingPlr = plr; Cam.CameraSubject = tHum end
+					end
+					RefreshPlayerList()
+				end)
+			end
+		end
+		resizePlrDrop()
+	end
+
+	local pJoinConn = Players.PlayerAdded:Connect(RefreshPlayerList)
+	local pLeaveConn = Players.PlayerRemoving:Connect(function(p) if spectatingPlr == p then StopSpectate() end; task.defer(RefreshPlayerList) end)
+	RefreshPlayerList()
+
+	Panel.OnUnload(function()
+		StopSpectate()
+		workspace.Gravity = defaultGravity
+		Lighting.ClockTime = defaultClock
+		if pJoinConn then pJoinConn:Disconnect() end
+		if pLeaveConn then pLeaveConn:Disconnect() end
+	end)
+end
+-- =============================================================================
+-- ECLIPSE v2.0 EXPANSION - PART 3: CAMERA, UTILITIES & COMBAT SUITE
+-- =============================================================================
+do
+	local VirtualUser = game:GetService("VirtualUser")
+	local P_Vis = Panel.Pages.Visuals
+	local P_Pro = Panel.Pages.Pro or Panel.AddTab("Pro")
+	local P_Combat = Panel.Pages.Combat or Panel.AddTab("Combat")
+	local extraConns = {}
+
+	-- 1. Visuals Upgrades: Camera FOV Slider & Cyber Crosshair
+	Panel.AddSection(P_Vis, "Camera & HUD")
+
+	local defaultFov = Cam.FieldOfView
+	Panel.AddSlider(P_Vis, "CamFov", "Camera FOV", 70, 120, math.floor(defaultFov), function(val)
+		Cam.FieldOfView = val
+	end, true)
+
+	local crossFrame = Panel.New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(0, 20, 0, 20), BackgroundTransparency = 1, Visible = false, ZIndex = 3 }, Gui)
+	Panel.New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(0, 16, 0, 2), BackgroundColor3 = C.Acc, BorderSizePixel = 0 }, crossFrame)
+	Panel.New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(0, 2, 0, 16), BackgroundColor3 = C.Acc, BorderSizePixel = 0 }, crossFrame)
+
+	Panel.AddToggle(P_Vis, "Crosshair", "Cyber Crosshair", "Displays a clean center-screen aiming reticle", function(on)
+		crossFrame.Visible = on
+		for _, line in ipairs(crossFrame:GetChildren()) do if line:IsA("Frame") then line.BackgroundColor3 = C.Acc end end
+	end)
+
+	-- 2. Pro Utilities: Anti-AFK, Click-TP & Freecam
+	Panel.AddSection(P_Pro, "Pro Utilities")
+
+	Panel.AddToggle(P_Pro, "AntiAfk", "Anti-AFK", "Prevents idle disconnect while farming XP", function(on)
+		if on then
+			if extraConns.Afk then return end
+			extraConns.Afk = LP.Idled:Connect(function()
+				pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.new()) end)
+			end)
+		elseif extraConns.Afk then
+			extraConns.Afk:Disconnect(); extraConns.Afk = nil
+		end
+	end)
+
+	Panel.AddToggle(P_Pro, "ClickTp", "Click-TP", "Hold Ctrl + Left Click (or Tap on mobile) to teleport", function(on)
+		if on then
+			if extraConns.ClickTp then return end
+			extraConns.ClickTp = UIS.InputBegan:Connect(function(inp, gp)
+				if gp then return end
+				local isCtrlClick = (inp.UserInputType == Enum.UserInputType.MouseButton1 and UIS:IsKeyDown(Enum.KeyCode.LeftControl))
+				local isTouchTap = (inp.UserInputType == Enum.UserInputType.Touch)
+				if isCtrlClick or isTouchTap then
+					local ray = Cam:ViewportPointToRay(inp.Position.X, inp.Position.Y)
+					local params = RaycastParams.new()
+					params.FilterType = Enum.RaycastFilterType.Exclude
+					params.FilterDescendantsInstances = { LP.Character }
+					local res = workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
+					local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+					if res and root then
+						root.CFrame = CFrame.new(res.Position + Vector3.new(0, 3, 0))
+						Panel.Sound(4590657391, 0.3)
+					end
+				end
+			end)
+		elseif extraConns.ClickTp then
+			extraConns.ClickTp:Disconnect(); extraConns.ClickTp = nil
+		end
+	end)
+
+	-- Freecam Mode
+	local fcPos = Vector3.zero
+	local function StopFreecam()
+		if extraConns.Freecam then extraConns.Freecam:Disconnect(); extraConns.Freecam = nil end
+		Cam.CameraType = Enum.CameraType.Custom
+		local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+		if root then root.Anchored = false end
+	end
+
+	Panel.AddToggle(P_Pro, "Freecam", "Freecam", "Detach camera to scout the map while character stays safe", function(on)
+		if on then
+			if extraConns.Freecam then return end
+			fcPos = Cam.CFrame.Position
+			Cam.CameraType = Enum.CameraType.Scriptable
+			local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+			if root then root.Anchored = true end
+
+			extraConns.Freecam = RunService.RenderStepped:Connect(function(dt)
+				local cf = Cam.CFrame
+				local move = Vector3.zero
+				if UIS:IsKeyDown(Enum.KeyCode.W) then move += cf.LookVector end
+				if UIS:IsKeyDown(Enum.KeyCode.S) then move -= cf.LookVector end
+				if UIS:IsKeyDown(Enum.KeyCode.D) then move += cf.RightVector end
+				if UIS:IsKeyDown(Enum.KeyCode.A) then move -= cf.RightVector end
+				if UIS:IsKeyDown(Enum.KeyCode.E) or UIS:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.yAxis end
+				if UIS:IsKeyDown(Enum.KeyCode.Q) or UIS:IsKeyDown(Enum.KeyCode.LeftShift) then move -= Vector3.yAxis end
+
+				local spd = (UIS:IsKeyDown(Enum.KeyCode.LeftControl) and 140 or 65)
+				if move.Magnitude > 0 then fcPos += move.Unit * spd * dt end
+				Cam.CFrame = CFrame.new(fcPos) * (cf - cf.Position)
+			end)
+		else
+			StopFreecam()
+		end
+	end)
+
+	-- 3. Upgraded Combat Suite (Aim Assist + Target Part Selector + Auto-Trigger)
+	local fovRing = Panel.New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(0, 260, 0, 260), BackgroundTransparency = 1, Visible = false, ZIndex = 2 }, Gui, UDim.new(1, 0), C.Acc)
+	local rStroke = fovRing:FindFirstChildOfClass("UIStroke"); if rStroke then rStroke.Transparency = 0.65; rStroke.Thickness = 1.5 end
+
+	local aimPartMode = "Head"
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+	local function IsVisible(char, part)
+		if not LP.Character then return false end
+		rayParams.FilterDescendantsInstances = { LP.Character, char }
+		return workspace:Raycast(Cam.CFrame.Position, part.Position - Cam.CFrame.Position, rayParams) == nil
+	end
+
+	local function GetTarget(fovRadius)
+		local bestPart, bestDist = nil, fovRadius
+		local center = Cam.ViewportSize * 0.5
+		local teamChk = Panel.State["TeamCheck"] == true
+		local wallChk = Panel.State["WallCheck"] == true
+
+		for _, model in ipairs(workspace:GetDescendants()) do
+			if model:IsA("Model") and model ~= LP.Character then
+				local hum = model:FindFirstChildOfClass("Humanoid")
+				local part = (aimPartMode == "Head" and model:FindFirstChild("Head")) or model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso") or model:FindFirstChild("Head")
+				if hum and hum.Health > 0 and part then
+					local plr = Players:GetPlayerFromCharacter(model)
+					if not (teamChk and plr and LP.Team and plr.Team == LP.Team) then
+						local sp = Cam:WorldToViewportPoint(part.Position)
+						if sp.Z > 0 then
+							local d = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+							if d <= bestDist and (not wallChk or IsVisible(model, part)) then
+								bestDist = d; bestPart = part
+							end
+						end
+					end
+				end
+			end
+		end
+		return bestPart
+	end
+
+	Panel.AddToggle(P_Combat, "AimAssist", "Aim Assist", "Tracks visible targets inside the FOV ring", function(on)
+		fovRing.Visible = on and (Panel.State["ShowFov"] == true)
+		if on then
+			if extraConns.Aim then return end
+			extraConns.Aim = RunService.RenderStepped:Connect(function(dt)
+				local fov = Panel.State["AimFov"] or 130
+				fovRing.Size = UDim2.new(0, fov * 2, 0, fov * 2)
+				fovRing.Visible = Panel.State["ShowFov"] == true
+				local rs = fovRing:FindFirstChildOfClass("UIStroke"); if rs then rs.Color = C.Acc end
+
+				local target = GetTarget(fov)
+				if target then
+					local str = math.clamp((Panel.State["AimStrength"] or 75) / 100, 0.05, 1)
+					local smt = math.max(1, Panel.State["AimSmoothness"] or 4)
+					local goal = Cam.CFrame:Lerp(CFrame.lookAt(Cam.CFrame.Position, target.Position), str)
+					Cam.CFrame = Cam.CFrame:Lerp(goal, 1 - math.pow(0.5, (dt * 60) / smt))
+
+					-- Auto-Trigger: activates equipped tool when crosshair is close to target
+					if Panel.State["AutoTrigger"] == true then
+						local sp = Cam:WorldToViewportPoint(target.Position)
+						if (Vector2.new(sp.X, sp.Y) - (Cam.ViewportSize * 0.5)).Magnitude <= 28 then
+							local tool = LP.Character and LP.Character:FindFirstChildOfClass("Tool")
+							if tool then tool:Activate() end
+						end
+					end
+				end
+			end)
+		elseif extraConns.Aim then
+			extraConns.Aim:Disconnect(); extraConns.Aim = nil
+		end
+	end)
+
+	-- Target Part Selector Button (Head / Torso)
+	local partBtn = Panel.New("TextButton", { Size = UDim2.new(1, 0, 0, 38), BackgroundColor3 = C.Btn, Text = "Target Part: Head", TextColor3 = C.Acc, Font = Enum.Font.GothamBold, TextSize = 11, AutoButtonColor = false }, P_Combat, 8, C.Brd)
+	partBtn.MouseButton1Click:Connect(function()
+		aimPartMode = (aimPartMode == "Head") and "Torso" or "Head"
+		partBtn.Text = "Target Part: " .. aimPartMode
+		Panel.Sound(4590657391, 0.3)
+	end)
+
+	Panel.AddToggle(P_Combat, "AutoTrigger", "Auto-Trigger", "Automatically fires/swings equipped weapon when aimed on target", nil)
+	Panel.AddToggle(P_Combat, "TeamCheck", "Team Check", "Ignores teammates in team battle modes", nil)
+	Panel.AddToggle(P_Combat, "WallCheck", "Wall Check", "Only targets enemies in direct line of sight", nil)
+	Panel.AddToggle(P_Combat, "ShowFov", "Show FOV Circle", "Displays the targeting ring on screen", function(on)
+		fovRing.Visible = on and (Panel.State["AimAssist"] == true)
+	end)
+	Panel.AddSlider(P_Combat, "AimFov", "FOV Circle Size", 40, 300, 130, function(val) fovRing.Size = UDim2.new(0, val * 2, 0, val * 2) end, true)
+	Panel.AddSlider(P_Combat, "AimStrength", "Assist Strength (%)", 10, 100, 75, nil, true)
+	Panel.AddSlider(P_Combat, "AimSmoothness", "Smoothness", 1, 20, 4, nil, true)
+
+	Panel.OnUnload(function()
+		for _, c in pairs(extraConns) do c:Disconnect() end
+		StopFreecam()
+		Cam.FieldOfView = defaultFov
+		if crossFrame then crossFrame:Destroy() end
+		if fovRing then fovRing:Destroy() end
+	end)
+end
+
+
 
 	Panel.OnUnload(function()
 		for _, c in pairs(proConns) do c:Disconnect() end
