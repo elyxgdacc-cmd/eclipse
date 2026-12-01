@@ -1035,7 +1035,6 @@ do
 	-- 2. Upgrade Settings Tab: Clear Auto-Load Button, 2-Step Delete Confirmation, Theme & Keybind
 	local P_Set = Panel.Pages.Settings
 
-	-- Add a dedicated "Clear Auto-Load" button to the Config Manager card
 	for _, desc in ipairs(P_Set:GetDescendants()) do
 		if desc:IsA("TextLabel") and desc.Text:find("Auto%-Load") and desc.Parent and desc.Parent:IsA("Frame") then
 			local pill = desc.Parent
@@ -1073,11 +1072,11 @@ do
 				local rawName = nameLbl and nameLbl.Text:gsub("^★%s*", "") or ""
 				local armed = false
 
-				-- Intercept click by placing a confirmation overlay button right over the original "×"
 				local safeDel = Panel.New("TextButton", {
 					Size = btn.Size, Position = btn.Position, BackgroundColor3 = C.Side,
 					Text = "×", TextColor3 = C.Dng, Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false, ZIndex = btn.ZIndex + 2
 				}, row, 6)
+				safeDel:SetAttribute("ConfirmPatched", true)
 				btn.Visible = false
 
 				safeDel.MouseButton1Click:Connect(function()
@@ -1107,7 +1106,12 @@ do
 			end
 		end
 	end
-	 task.defer(PatchDeleteButtons) end)
+	PatchDeleteButtons()
+	for _, btn in ipairs(P_Set:GetDescendants()) do
+		if btn:IsA("TextButton") and btn.Text == "CREATE" then
+			btn.MouseButton1Click:Connect(function() task.defer(PatchDeleteButtons) end)
+		end
+	end
 
 	-- Theme Color Switcher & Keybind Section in Settings
 	Panel.AddSection(P_Set, "Customization & Keybind")
@@ -1174,9 +1178,7 @@ do
 		end
 		if not gp and inp.UserInputType == Enum.UserInputType.Keyboard and inp.KeyCode == toggleKey then
 			if Main.Visible then
-				-- Trigger Minimize
-				for _, b in ipairs(Ctrls:GetChildren()) do if b:IsA("TextButton") and b.Text == "–" then firesignal(b.MouseButton1Click) end end
-				if Main.Visible then Main.Visible = false; Pill.Visible = true; PScale.Scale = 1 end
+				Main.Visible = false; Pill.Visible = true; PScale.Scale = 1
 			else
 				Pill.Visible = false; Main.Visible = true; MScale.Scale = 1; Main.BackgroundTransparency = 0
 			end
@@ -1196,6 +1198,7 @@ do
 		if keyConn then keyConn:Disconnect() end
 	end)
 end
+
 -- =============================================================================
 -- ECLIPSE v2.0 EXPANSION - PART 2: WORLD & TELEPORTS TAB
 -- =============================================================================
